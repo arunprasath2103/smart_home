@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SmartHome Demo</title>
+<script src="https://cdn.jsdelivr.net/npm/pocketbase@0.21.0/dist/pocketbase.umd.js"></script>
+<style>
+  :root {
+    --bg: #0d1117;
+    --surface: #161b22;
+    --surface2: #21262d;
+    --border: #30363d;
+    --accent: #58a6ff;
+    --accent2: #3fb950;
+    --warn: #d29922;
+    --danger: #f85149;
+    --text: #e6edf3;
+    --muted: #8b949e;
+    --radius: 12px;
+    --radius-sm: 8px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    line-height: 1.5;
+  }
+
+  /* NAV */
+  .nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    position: sticky; top: 0; z-index: 100;
+  }
+  .nav-logo { font-size: 1.1rem; font-weight: 700; letter-spacing: -0.5px; }
+  .nav-logo span { color: var(--accent); }
+  .tab-group { display: flex; gap: 4px; background: var(--surface2); padding: 4px; border-radius: var(--radius-sm); }
+  .tab { padding: 6px 16px; border-radius: 6px; border: none; background: transparent; color: var(--muted); font-size: 0.85rem; cursor: pointer; font-weight: 500; transition: all 0.2s; }
+  .tab.active { background: var(--accent); color: #fff; }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); transition: background 0.3s; }
+  .status-dot.connected { background: var(--accent2); box-shadow: 0 0 6px var(--accent2); }
+
+  /* PAGES */
+  .page { display: none; padding: 1.5rem; max-width: 960px; margin: 0 auto; }
+  .page.active { display: block; }
+
+  /* SESSION */
+  .session-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.5rem;
+    margin-bottom: 1.5rem;
+  }
+  .session-box h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin-bottom: 0.75rem; }
+  .session-code {
+    font-family: monospace;
+    font-size: 2rem;
+    font-weight: 700;
+    letter-spacing: 8px;
+    color: var(--accent);
+    background: var(--surface2);
+    border-radius: var(--radius-sm);
+    padding: 0.75rem 1.25rem;
+    display: inline-block;
+    margin-bottom: 0.75rem;
+  }
+  .session-hint { font-size: 0.82rem; color: var(--muted); }
+  .session-hint b { color: var(--text); }
+
+  /* JOIN BOX */
+  .join-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.5rem;
+    text-align: center;
+    margin-bottom: 1.5rem;
+  }
+  .join-box h2 { font-size: 1.2rem; margin-bottom: 0.5rem; }
+  .join-box p { color: var(--muted); font-size: 0.85rem; margin-bottom: 1rem; }
+  .join-input-row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  .code-input {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-size: 1.5rem;
+    font-family: monospace;
+    letter-spacing: 6px;
+    padding: 0.5rem 1rem;
+    width: 160px;
+    text-align: center;
+    text-transform: uppercase;
+  }
+  .code-input:focus { outline: none; border-color: var(--accent); }
+  .btn {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: var(--radius-sm);
+    padding: 0.6rem 1.2rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.2s, transform 0.1s;
+  }
+  .btn:hover { opacity: 0.85; }
+  .btn:active { transform: scale(0.97); }
+  .btn.secondary { background: var(--surface2); border: 1px solid var(--border); color: var(--text); }
+  .btn.danger { background: var(--danger); }
+
+  /* DEVICE GRID */
+  .section-title { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 1.5rem 0 0.75rem; }
+  .device-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+  .device-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.1rem;
+    cursor: pointer;
+    transition: border-color 0.2s, transform 0.15s;
+    position: relative;
+    user-select: none;
+  }
+  .device-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .device-card.on { border-color: var(--accent2); background: linear-gradient(135deg, var(--surface) 60%, rgba(63,185,80,0.07)); }
+  .device-card.on .device-power { background: var(--accent2); }
+  .device-icon { font-size: 1.8rem; margin-bottom: 0.5rem; }
+  .device-name { font-size: 0.9rem; font-weight: 600; margin-bottom: 2px; }
+  .device-status { font-size: 0.75rem; color: var(--muted); }
+  .device-card.on .device-status { color: var(--accent2); }
+  .device-power {
+    position: absolute; top: 10px; right: 10px;
+    width: 10px; height: 10px; border-radius: 50%;
+    background: var(--border);
+    transition: background 0.3s;
+  }
+  .device-value { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+
+  /* SLIDER CONTROL */
+  .slider-row { margin-top: 8px; }
+  .slider-row input[type=range] {
+    width: 100%;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  /* AUTOMATION */
+  .automation-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 1rem; }
+  .automation-item {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 0.9rem 1rem;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .automation-icon { font-size: 1.2rem; }
+  .automation-text { flex: 1; font-size: 0.88rem; }
+  .automation-text b { color: var(--text); font-weight: 600; }
+  .automation-text span { color: var(--muted); font-size: 0.8rem; }
+  .automation-toggle { cursor: pointer; }
+  .pill {
+    display: inline-block;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 20px;
+    background: var(--surface2);
+    color: var(--muted);
+    margin-top: 2px;
+  }
+  .pill.active { background: rgba(63,185,80,0.15); color: var(--accent2); }
+
+  /* VIEWER */
+  .viewer-header {
+    text-align: center;
+    padding: 1rem 0 1.5rem;
+  }
+  .viewer-header h2 { font-size: 1.4rem; font-weight: 700; }
+  .viewer-header p { color: var(--muted); font-size: 0.85rem; }
+  .viewer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+  .viewer-card {
+    background: var(--surface);
+    border: 2px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.2rem 0.9rem;
+    text-align: center;
+    transition: all 0.4s ease;
+  }
+  .viewer-card.on { border-color: var(--accent2); background: rgba(63,185,80,0.08); }
+  .viewer-card.on .vc-status { color: var(--accent2); }
+  .vc-icon { font-size: 2.2rem; margin-bottom: 0.4rem; transition: filter 0.3s; }
+  .viewer-card:not(.on) .vc-icon { filter: grayscale(1) opacity(0.4); }
+  .vc-name { font-size: 0.88rem; font-weight: 600; }
+  .vc-status { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+  .vc-val { font-size: 0.78rem; color: var(--accent); margin-top: 4px; }
+
+  /* LOG */
+  .log-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 0.75rem 1rem;
+    height: 160px;
+    overflow-y: auto;
+    font-family: monospace;
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin-top: 1rem;
+  }
+  .log-entry { padding: 2px 0; border-bottom: 1px solid var(--surface2); }
+  .log-entry .ts { color: var(--accent); margin-right: 6px; }
+  .log-entry .msg { color: var(--text); }
+
+  /* TOAST */
+  .toast {
+    position: fixed; bottom: 1.5rem; left: 50%; transform: translateX(-50%);
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 0.6rem 1.2rem;
+    font-size: 0.85rem; color: var(--text);
+    box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+    z-index: 999; opacity: 0; transition: opacity 0.3s;
+    white-space: nowrap;
+  }
+  .toast.show { opacity: 1; }
+
+  @media (max-width: 480px) {
+    .nav { padding: 0.75rem 1rem; }
+    .page { padding: 1rem; }
+    .device-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<div class="nav">
+  <div class="nav-logo">Smart<span>Home</span></div>
+  <div class="tab-group">
+    <button class="tab active" onclick="switchTab('controller')">Controller</button>
+    <button class="tab" onclick="switchTab('viewer')">Mobile View</button>
+  </div>
+  <div class="status-dot" id="statusDot" title="Connection status"></div>
+</div>
+
+<!-- CONTROLLER PAGE -->
+<div class="page active" id="page-controller">
+
+  <div class="session-box">
+    <h3>Session Code</h3>
+    <div class="session-code" id="sessionCode">----</div>
+    <div class="session-hint">Open <b>Mobile View</b> tab on your phone and enter this code to sync in real-time.</div>
+  </div>
+
+  <div class="section-title">Devices</div>
+  <div class="device-grid" id="deviceGrid"></div>
+
+  <div class="section-title">Automation Rules</div>
+  <div class="automation-list" id="automationList"></div>
+
+  <div class="section-title">Activity Log</div>
+  <div class="log-box" id="logBox"></div>
+</div>
+
+<!-- VIEWER PAGE -->
+<div class="page" id="page-viewer">
+  <div class="viewer-header">
+    <h2>Mobile Viewer</h2>
+    <p>Enter the session code from the Controller tab</p>
+  </div>
+
+  <div class="join-box">
+    <h2>Join Session</h2>
+    <p>Enter the 4-character code shown on the laptop</p>
+    <div class="join-input-row">
+      <input class="code-input" id="joinCodeInput" maxlength="4" placeholder="XXXX" />
+      <button class="btn" onclick="joinSession()">Connect</button>
+    </div>
+    <p style="margin-top:0.75rem; font-size:0.78rem; color:var(--muted);" id="joinStatus"></p>
+  </div>
+
+  <div class="viewer-grid" id="viewerGrid"></div>
+  <div class="log-box" id="viewerLog" style="display:none;"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const DEVICES = [
+  { id: 'light_living', name: 'Living Room Light', icon: '💡', type: 'toggle', on: false },
+  { id: 'light_bed', name: 'Bedroom Light', icon: '🔆', type: 'toggle', on: false },
+  { id: 'ac', name: 'Air Conditioner', icon: '❄️', type: 'toggle', on: false, value: 24, unit: '°C' },
+  { id: 'fan', name: 'Ceiling Fan', icon: '🌀', type: 'toggle', on: false },
+  { id: 'tv', name: 'Smart TV', icon: '📺', type: 'toggle', on: false },
+  { id: 'door', name: 'Front Door', icon: '🚪', type: 'toggle', on: false, offLabel: 'Locked', onLabel: 'Unlocked' },
+  { id: 'camera', name: 'Security Cam', icon: '📷', type: 'toggle', on: false, onLabel: 'Recording' },
+  { id: 'thermostat', name: 'Thermostat', icon: '🌡️', type: 'slider', on: true, value: 22, min: 16, max: 32, unit: '°C' },
+];
+
+const AUTOMATIONS = [
+  { id: 'auto_night', icon: '🌙', name: 'Night Mode', desc: 'Turn off all lights after 11 PM', active: false },
+  { id: 'auto_morning', icon: '☀️', name: 'Morning Routine', desc: 'Turn on lights & AC at 7 AM', active: false },
+  { id: 'auto_away', icon: '🏃', name: 'Away Mode', desc: 'Lock door & turn off devices', active: false },
+  { id: 'auto_temp', icon: '🌡️', name: 'Temp Guard', desc: 'Turn AC on if temp > 28°C', active: true },
+];
+
+let state = { devices: {}, automations: {} };
+let sessionCode = '';
+let joinedCode = '';
+let isBroadcaster = false;
+let channel = null;
+let bc = null; // BroadcastChannel for same-device
+
+// Init device state
+DEVICES.forEach(d => {
+  state.devices[d.id] = { on: d.on, value: d.value };
+});
+AUTOMATIONS.forEach(a => {
+  state.automations[a.id] = a.active;
+});
+
+function generateCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let code = '';
+  for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+  return code;
+}
+
+function initSession() {
+  sessionCode = generateCode();
+  document.getElementById('sessionCode').textContent = sessionCode;
+  isBroadcaster = true;
+
+  // Use BroadcastChannel API for same-device communication
+  try {
+    bc = new BroadcastChannel('smarthome_' + sessionCode);
+    bc.onmessage = (e) => {
+      // Controller receives join requests
+      if (e.data.type === 'join_request') {
+        broadcastState();
+      }
+    };
+    setConnected(true);
+    addLog('Session started: ' + sessionCode);
+  } catch(err) {
+    addLog('Session ready (share code with mobile tab)');
+    setConnected(true);
+  }
+}
+
+function broadcastState() {
+  if (bc) {
+    bc.postMessage({ type: 'state_update', state: state, code: sessionCode });
+  }
+  // Also store in localStorage for cross-tab communication
+  localStorage.setItem('smarthome_state_' + sessionCode, JSON.stringify({ state, ts: Date.now() }));
+}
+
+function joinSession() {
+  const code = document.getElementById('joinCodeInput').value.toUpperCase().trim();
+  if (code.length !== 4) {
+    document.getElementById('joinStatus').textContent = 'Please enter a 4-character code.';
+    return;
+  }
+  joinedCode = code;
+
+  try {
+    if (bc) bc.close();
+    bc = new BroadcastChannel('smarthome_' + code);
+    bc.postMessage({ type: 'join_request', code });
+    bc.onmessage = (e) => {
+      if (e.data.type === 'state_update' && e.data.code === code) {
+        state = e.data.state;
+        renderViewer();
+        addViewerLog('State synced from controller');
+      }
+    };
+    document.getElementById('joinStatus').textContent = '✓ Listening for updates from code: ' + code;
+    document.getElementById('viewerLog').style.display = 'block';
+    setConnected(true);
+    addViewerLog('Joined session: ' + code);
+
+    // Try loading from localStorage
+    const stored = localStorage.getItem('smarthome_state_' + code);
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      if (Date.now() - parsed.ts < 60000) {
+        state = parsed.state;
+        renderViewer();
+        addViewerLog('Loaded state from controller');
+      }
+    }
+
+    // Poll localStorage for updates
+    setInterval(() => {
+      const stored = localStorage.getItem('smarthome_state_' + code);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Date.now() - parsed.ts < 5000) {
+          state = parsed.state;
+          renderViewer();
+        }
+      }
+    }, 1000);
+
+  } catch(err) {
+    document.getElementById('joinStatus').textContent = 'Error: ' + err.message;
+  }
+}
+
+function setConnected(val) {
+  document.getElementById('statusDot').className = 'status-dot' + (val ? ' connected' : '');
+}
+
+function renderDeviceGrid() {
+  const grid = document.getElementById('deviceGrid');
+  grid.innerHTML = '';
+  DEVICES.forEach(d => {
+    const ds = state.devices[d.id] || { on: d.on, value: d.value };
+    const isOn = ds.on;
+    const card = document.createElement('div');
+    card.className = 'device-card' + (isOn ? ' on' : '');
+    card.id = 'card_' + d.id;
+
+    const onLabel = d.onLabel || 'On';
+    const offLabel = d.offLabel || 'Off';
+    const statusText = isOn ? onLabel : offLabel;
+    const valueText = d.unit && ds.value !== undefined ? `${ds.value}${d.unit}` : '';
+
+    card.innerHTML = `
+      <div class="device-power"></div>
+      <div class="device-icon">${d.icon}</div>
+      <div class="device-name">${d.name}</div>
+      <div class="device-status">${statusText}</div>
+      ${valueText ? `<div class="device-value">${valueText}</div>` : ''}
+      ${d.type === 'slider' ? `<div class="slider-row"><input type="range" min="${d.min||0}" max="${d.max||100}" value="${ds.value||22}" oninput="updateSlider('${d.id}', this.value, '${d.unit||''}')"></div>` : ''}
+    `;
+    card.onclick = (e) => {
+      if (e.target.type === 'range') return;
+      toggleDevice(d.id);
+    };
+    grid.appendChild(card);
+  });
+}
+
+function renderAutomations() {
+  const list = document.getElementById('automationList');
+  list.innerHTML = '';
+  AUTOMATIONS.forEach(a => {
+    const isActive = state.automations[a.id];
+    const item = document.createElement('div');
+    item.className = 'automation-item';
+    item.innerHTML = `
+      <div class="automation-icon">${a.icon}</div>
+      <div class="automation-text">
+        <b>${a.name}</b><br>
+        <span>${a.desc}</span><br>
+        <span class="pill ${isActive ? 'active' : ''}">${isActive ? '● Active' : '○ Inactive'}</span>
+      </div>
+      <button class="btn ${isActive ? 'secondary' : ''}" onclick="toggleAutomation('${a.id}')" style="font-size:0.8rem;padding:0.4rem 0.8rem;">
+        ${isActive ? 'Disable' : 'Enable'}
+      </button>
+    `;
+    list.appendChild(item);
+  });
+}
+
+function renderViewer() {
+  const grid = document.getElementById('viewerGrid');
+  grid.innerHTML = '';
+  DEVICES.forEach(d => {
+    const ds = state.devices[d.id] || { on: false };
+    const isOn = ds.on;
+    const card = document.createElement('div');
+    card.className = 'viewer-card' + (isOn ? ' on' : '');
+    const onLabel = d.onLabel || 'ON';
+    const offLabel = d.offLabel || 'OFF';
+    const valText = d.unit && ds.value !== undefined ? `${ds.value}${d.unit}` : '';
+    card.innerHTML = `
+      <div class="vc-icon">${d.icon}</div>
+      <div class="vc-name">${d.name}</div>
+      <div class="vc-status">${isOn ? onLabel : offLabel}</div>
+      ${valText ? `<div class="vc-val">${valText}</div>` : ''}
+    `;
+    grid.appendChild(card);
+  });
+}
+
+function toggleDevice(id) {
+  const d = DEVICES.find(x => x.id === id);
+  if (!d) return;
+  const ds = state.devices[id];
+  ds.on = !ds.on;
+  addLog(`${d.icon} ${d.name} turned ${ds.on ? 'ON' : 'OFF'}`);
+  renderDeviceGrid();
+  broadcastState();
+  showToast(`${d.name}: ${ds.on ? 'ON' : 'OFF'}`);
+}
+
+function updateSlider(id, value, unit) {
+  const d = DEVICES.find(x => x.id === id);
+  state.devices[id].value = parseInt(value);
+  document.querySelector(`#card_${id} .device-value`).textContent = value + unit;
+  addLog(`${d.icon} ${d.name} set to ${value}${unit}`);
+  broadcastState();
+}
+
+function toggleAutomation(id) {
+  state.automations[id] = !state.automations[id];
+  const a = AUTOMATIONS.find(x => x.id === id);
+  addLog(`${a.icon} Automation "${a.name}" ${state.automations[id] ? 'enabled' : 'disabled'}`);
+  renderAutomations();
+  broadcastState();
+
+  // Simulate automation effect
+  if (state.automations[id]) {
+    if (id === 'auto_away') {
+      setTimeout(() => {
+        state.devices['door'].on = true;
+        ['light_living','light_bed','fan','tv'].forEach(x => state.devices[x].on = false);
+        addLog('🏃 Away Mode activated — door locked, devices off');
+        renderDeviceGrid();
+        broadcastState();
+      }, 800);
+    }
+    if (id === 'auto_morning') {
+      setTimeout(() => {
+        state.devices['light_living'].on = true;
+        state.devices['ac'].on = true;
+        addLog('☀️ Morning Routine — lights & AC on');
+        renderDeviceGrid();
+        broadcastState();
+      }, 800);
+    }
+    if (id === 'auto_night') {
+      setTimeout(() => {
+        ['light_living','light_bed'].forEach(x => state.devices[x].on = false);
+        addLog('🌙 Night Mode — all lights off');
+        renderDeviceGrid();
+        broadcastState();
+      }, 800);
+    }
+  }
+}
+
+function addLog(msg) {
+  const box = document.getElementById('logBox');
+  const entry = document.createElement('div');
+  entry.className = 'log-entry';
+  const now = new Date();
+  const ts = now.toLocaleTimeString('en', { hour12: false });
+  entry.innerHTML = `<span class="ts">[${ts}]</span><span class="msg">${msg}</span>`;
+  box.insertBefore(entry, box.firstChild);
+}
+
+function addViewerLog(msg) {
+  const box = document.getElementById('viewerLog');
+  const entry = document.createElement('div');
+  entry.className = 'log-entry';
+  const ts = new Date().toLocaleTimeString('en', { hour12: false });
+  entry.innerHTML = `<span class="ts">[${ts}]</span><span class="msg">${msg}</span>`;
+  box.insertBefore(entry, box.firstChild);
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById('page-' + tab).classList.add('active');
+}
+
+// Init
+initSession();
+renderDeviceGrid();
+renderAutomations();
+addLog('🏠 SmartHome controller started');
+</script>
+</body>
+</html>
